@@ -1242,6 +1242,8 @@ class Spectrum(object):
                 ext = F04(Rv=rv)
             elif law in ["gordon16", "g16"]:
                 ext = G16(RvA=rv)
+            elif law in ["gordon23", "g23"]:
+                ext = G23(Rv=rv)
             else:
                 raise ValueError(
                     f"Unknown extinction law: {law}, use dust_extinction package directly or choose between 'Fitzpatrick99', 'CCM89', 'O94', 'F04', 'G16'"
