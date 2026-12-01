@@ -29,7 +29,7 @@ from .utils.logging import setup_log
 
 logger = setup_log(__name__)
 
-from dust_extinction.parameter_averages import F99, CCM89, O94, F04, G16
+from dust_extinction.parameter_averages import F99, CCM89, O94, F04, G16, G23
 
 from astropy.table import Table
 
