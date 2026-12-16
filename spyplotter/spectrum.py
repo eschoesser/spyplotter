@@ -29,7 +29,8 @@ from .utils.logging import setup_log
 
 logger = setup_log(__name__)
 
-from dust_extinction.parameter_averages import F99, CCM89, O94, F04, G16
+from dust_extinction.parameter_averages import F99, CCM89, O94, F04, G16, G23
+from dust_extinction.helpers import _get_x_in_wavenumbers
 
 from astropy.table import Table
 
@@ -1193,6 +1194,7 @@ class Spectrum(object):
         rv=3.1,
         law=None,
         ext=None,
+        truncate=False,
         overwrite=False,
         new_spectrum=False,
     ):
@@ -1205,10 +1207,11 @@ class Spectrum(object):
         :type ebv: float
         :param r_v: R_V value for reddening, defaults to 3.1
         :type r_v: float, optional
-        :param law: extinction law as string, available options: 'Fitzpatrick99' or f99 (MW), 'CCM89' (MW), 'O94' (MW), 'F04' (MW center), 'G16' (LMC, SMC),
+        :param law: extinction law as string, available options: 'Fitzpatrick99' or f99 (MW), 'CCM89' (MW), 'O94' (MW), 'F04' (MW center), 'G16' (LMC, SMC), 'G23' (SMC)
 
                     defaults to 'Fitzpatrick99'
         :type law: str, optional
+        :param truncate: if True, apply the extinction laws to their respective validity range and do nothing with the rest of the input spectrum. If false, the dust_extinction package will throw the "wavelength outside range" error.
         :param overwrite: if True, overwrite the current spectrum, defaults to False
         :type overwrite: bool, optional
         :param new_spectrum: if True, return a new spectrum object, defaults to False
@@ -1233,15 +1236,23 @@ class Spectrum(object):
             law = law.lower()
             logger.debug(f"Using extinction law: {law}")
             if law in ["fitzpatrick99", "f99"]:
+                x_valid_range = F99.x_range
                 ext = F99(Rv=rv)
             elif law in ["ccm89"]:
+                x_valid_range = CCM89.x_range
                 ext = CCM89(Rv=rv)
             elif law in ["odonnell94", "o94"]:
+                x_valid_range = O94.x_range
                 ext = O94(Rv=rv)
             elif law in ["fitzpatrick04", "f04"]:
+                x_valid_range = F04.x_range
                 ext = F04(Rv=rv)
             elif law in ["gordon16", "g16"]:
+                x_valid_range = G16.x_range
                 ext = G16(RvA=rv)
+            elif law in ["gordon23", "g23"]:
+                x_valid_range = G23.x_range
+                ext = G23(Rv=rv)
             else:
                 raise ValueError(
                     f"Unknown extinction law: {law}, use dust_extinction package directly or choose between 'Fitzpatrick99', 'CCM89', 'O94', 'F04', 'G16'"
@@ -1250,7 +1261,19 @@ class Spectrum(object):
             raise ValueError("Either law or ext must be specified but not both")
 
         # Calculate the extinction curve (A_lambda / A(V)), then apply to flux
-        flux_reddened = self.y.value * ext.extinguish(self.x, Ebv=ebv)
+
+        # if truncate == True:
+        #     mask_red = (_get_x_in_wavenumbers(self.x) > x_valid_range[0]) & (_get_x_in_wavenumbers(self.x) < x_valid_range[-1])
+        #     x_truncated = self.x[mask_red]
+        #     y_truncated = self.y.value[mask_red]
+        #     flux_reddened = y_truncated * ext.extinguish(x_truncated, Ebv=ebv)
+        # else:
+        #     flux_reddened = self.y.value * ext.extinguish(self.x, Ebv=ebv)
+        x_valid_range = ext.x_range
+        x_wn = _get_x_in_wavenumbers(self.x)
+        mask_red = (x_wn > x_valid_range[0]) & (x_wn < x_valid_range[-1])
+        flux_reddened = self.y.value.copy()
+        flux_reddened[mask_red] *= ext.extinguish(self.x[mask_red], Ebv=ebv)
 
         if overwrite:
             logger.debug("Overwrite spectrum with reddened flux values")
